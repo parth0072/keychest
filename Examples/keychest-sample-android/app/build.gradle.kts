@@ -1,5 +1,7 @@
 plugins {
     alias(libs.plugins.android.application)
+    // Runs `keychest generate` for every build variant and compiles the result into it.
+    id("dev.keychest.android")
 }
 
 android {
@@ -14,7 +16,7 @@ android {
         versionName = "1.0"
     }
 
-    // The sample reads BuildConfig.DEBUG to choose between Secrets.Debug and Secrets.Release.
+    // The sample reads BuildConfig.DEBUG only to show the build type on screen.
     buildFeatures {
         buildConfig = true
     }
@@ -32,8 +34,4 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-}
-
-dependencies {
-    implementation(project(":keychest-keys"))
 }

@@ -9,5 +9,11 @@ environment_secrets: [apiKey]     # stored as apiKeyDebug, apiKeyRelease
 global_secrets: [clientID]
 
 kotlin:
-  path: keychest-keys
-  package: dev.keychest.sample.keys
+  package: dev.keychest.sample.keys   # where the generated Secrets object lives
+
+# The Gradle plugin maps each build type to the environment with the same name (ignoring case):
+# debug uses Debug and release uses Release. A build type with another name, such as `staging`,
+# needs a line here:
+# android:
+#   build_types:
+#     staging: Release

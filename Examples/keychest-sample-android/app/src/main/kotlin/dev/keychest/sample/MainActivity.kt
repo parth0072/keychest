@@ -7,15 +7,15 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.keychest.sample.keys.Secrets
-import dev.keychest.sample.keys.SecretsEnvironment
 
 class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Secrets.Global, Secrets.Debug and Secrets.Release come from the generated keychest-keys module.
-        // Pick the environment that matches the build type.
-        val secrets: SecretsEnvironment = if (BuildConfig.DEBUG) Secrets.Debug else Secrets.Release
+        // The Keychest Gradle plugin generates Secrets for each build variant. Secrets.Global is the same
+        // everywhere, and Secrets.current is the environment of this build: Debug in a debug build and
+        // Release in a release build. Each build only contains its own environment.
+        val secrets = Secrets.current
         val buildType = if (BuildConfig.DEBUG) "debug" else "release"
 
         val padding = dp(24)
