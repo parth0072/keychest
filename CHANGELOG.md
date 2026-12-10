@@ -6,6 +6,19 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- `gradle-plugin/`: a Keychest Gradle plugin for Android apps (`dev.keychest.android`, a preview that is not published yet). It runs `keychest generate` for each build variant and compiles the result into that variant, so there is no `keychest-keys` module to include and no manual `generate` step. A debug build holds only the Debug values and a release build only the Release ones. It has its own unit tests and a CI job.
+- `keychest generate --build-type <name>` reads only the environment an Android build type uses, and `--sources-only` writes just the Kotlin source file instead of a Gradle module. The `android.build_types` setting in `.keychest.yml` maps a build type to an environment; a build type with no entry uses the environment with the same name, ignoring case.
+- Kotlin output that holds exactly one environment (generated with `--environments`, `--build-type` or the plugin) has `Secrets.current`, the same name in every build type.
+- `Examples/android.keychest.yml`, and CLI checks for the new options in `Scripts/e2e.sh`.
+
+### Changed
+- `Examples/keychest-sample-android` uses the Gradle plugin instead of the generated module. `Scripts/e2e-android.sh` now also checks that each variant holds only its own environment, that the generated files are owner-only, and that a missing secret fails the build without printing any value. It accepts `KEYCHEST_BIN` to use an existing binary.
+- `current` is reserved and can no longer be an environment name.
+
+### Fixed
+- The Android sample's README named an old Gradle version.
+
 ## [1.2.1] - 2026-11-18
 
 ### Added

@@ -11,7 +11,8 @@ swift build
 swift test
 Scripts/e2e.sh        # generate -> compile -> verify round trip
 Scripts/e2e-kotlin.sh # Kotlin: generate -> Gradle build -> verify (needs a JDK and Gradle)
-Scripts/e2e-android.sh # Android sample: generate -> build APKs -> verify (needs the Android SDK)
+Scripts/e2e-android.sh # Android sample with the Gradle plugin: build APKs -> verify (needs the Android SDK)
+(cd gradle-plugin && ./gradlew check)   # the Gradle plugin's own tests (needs a JDK)
 ```
 
 The Keychain backend only compiles and runs on macOS. Everything else (config, obfuscation, code generation, env backend) is covered by tests that also run on Linux. To exercise the real keychain locally:
@@ -25,6 +26,7 @@ KEYCHEST_KEYCHAIN_TESTS=1 swift test --filter KeychainBackendIntegrationTests
 ```
 Sources/KeychestCore/   library: config, backends, obfuscation, code generation
 Sources/keychest/       command-line interface (swift-argument-parser)
+gradle-plugin/          the Android Gradle plugin (Kotlin), with its own wrapper and tests
 Tests/KeychestCoreTests unit tests, in-memory backend for fakes
 Scripts/e2e.sh          end-to-end check used by CI
 Scripts/e2e-kotlin.sh   end-to-end check for the Kotlin output, used by CI
