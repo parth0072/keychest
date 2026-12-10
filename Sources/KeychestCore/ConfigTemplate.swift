@@ -44,5 +44,9 @@ public enum ConfigTemplate {
     #   type_name: Secrets
     #   gitignore: true
 
+    # android:                    # Android Gradle plugin: a build type uses the environment with the same
+    #   build_types:              # name (ignoring case). Say here when it should use another one.
+    #     staging: Release
+
     """
 }

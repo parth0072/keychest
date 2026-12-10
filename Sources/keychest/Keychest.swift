@@ -199,17 +199,29 @@ extension Keychest {
         @Option(help: "Comma-separated environments to include, e.g. Debug. Defaults to all. Useful to keep Release secrets off dev machines.")
         var environments: String?
 
+        @Option(name: .customLong("build-type"), help: "Android build type, such as debug or release. Includes only the environment it uses (see `android.build_types` in the config). Use instead of --environments.")
+        var buildType: String?
+
         @Option(help: "Comma-separated platforms to generate: swift, kotlin. Defaults to `platforms` in the config (swift if unset).")
         var platforms: String?
 
         @Option(name: .customLong("output"), help: "Override the output directory from the config. Only valid when generating one platform.")
         var outputPath: String?
 
+        @Flag(name: .customLong("sources-only"), help: "Kotlin only: write just the Kotlin source file, not a Gradle module. The Keychest Gradle plugin uses this.")
+        var sourcesOnly = false
+
         func run() throws {
             try reportingErrors {
                 let config = try options.load()
                 let backend = try BackendFactory.make(for: config)
-                let only = splitList(environments)
+                if buildType != nil && environments != nil {
+                    throw KeychestError.invalidConfig("Use either --environments or --build-type, not both.")
+                }
+                var only = splitList(environments)
+                if let buildType {
+                    only = try config.environment(forBuildType: buildType).map { [$0] }
+                }
                 var seen = Swift.Set<Platform>()
                 let targets = (try splitList(platforms).map(Platform.parse) ?? config.platforms)
                     .filter { seen.insert($0).inserted }
@@ -218,6 +230,9 @@ extension Keychest {
                 }
                 if outputPath != nil && targets.count > 1 {
                     throw KeychestError.invalidConfig("--output can only be used with one platform. Pass --platforms swift or --platforms kotlin.")
+                }
+                if sourcesOnly && targets != [.kotlin] {
+                    throw KeychestError.invalidConfig("--sources-only is for Kotlin output. Pass --platforms kotlin.")
                 }
 
                 let resolved = try SecretResolver.resolve(config: config, backend: backend, environments: only)
@@ -232,12 +247,19 @@ extension Keychest {
                         print("Add it as a local Swift package and `import \(config.output.packageName)`.")
                     case .kotlin:
                         let directory = outputPath ?? config.kotlin.path
-                        let files = KotlinCodeGenerator(config: config).generate(from: resolved)
+                        let layout: KotlinLayout = sourcesOnly ? .sources : .module
+                        let files = KotlinCodeGenerator(config: config).generate(from: resolved, layout: layout)
                         let written = try OutputWriter.write(files, to: directory)
-                        let module = gradleProject(for: directory)
-                        print("Generated \(config.kotlin.packageName) (Kotlin) in \(directory) from \(backend.name):")
-                        written.forEach { print("  \($0)") }
-                        print("Add `include(\"\(module)\")` to settings.gradle.kts and depend on it with `implementation(project(\"\(module)\"))`.")
+                        switch layout {
+                        case .module:
+                            let module = gradleProject(for: directory)
+                            print("Generated \(config.kotlin.packageName) (Kotlin) in \(directory) from \(backend.name):")
+                            written.forEach { print("  \($0)") }
+                            print("Add `include(\"\(module)\")` to settings.gradle.kts and depend on it with `implementation(project(\"\(module)\"))`.")
+                        case .sources:
+                            print("Generated \(config.kotlin.packageName) (Kotlin sources) in \(directory) from \(backend.name):")
+                            written.forEach { print("  \($0)") }
+                        }
                     }
                 }
             }

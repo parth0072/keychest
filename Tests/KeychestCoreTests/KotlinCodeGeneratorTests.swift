@@ -6,10 +6,14 @@ final class KotlinCodeGeneratorTests: XCTestCase {
 
     private func generate(secrets: [String: String]? = nil,
                           yaml: String = sampleYAML,
-                          salt: [UInt8] = fixedSalt) throws -> [GeneratedFile] {
+                          salt: [UInt8] = fixedSalt,
+                          environments: [String]? = nil,
+                          layout: KotlinLayout = .module) throws -> [GeneratedFile] {
         let config = try Config.parse(yaml)
-        let resolved = try SecretResolver.resolve(config: config, backend: InMemoryBackend(secrets ?? defaultSecrets))
-        return KotlinCodeGenerator(config: config, salt: salt).generate(from: resolved)
+        let resolved = try SecretResolver.resolve(config: config,
+                                                  backend: InMemoryBackend(secrets ?? defaultSecrets),
+                                                  environments: environments)
+        return KotlinCodeGenerator(config: config, salt: salt).generate(from: resolved, layout: layout)
     }
 
     private func source(_ files: [GeneratedFile]) throws -> String {
@@ -45,6 +49,46 @@ final class KotlinCodeGeneratorTests: XCTestCase {
         XCTAssertTrue(script.contains("JvmTarget.JVM_11"))
         XCTAssertTrue(script.contains("JavaVersion.VERSION_11"))
         XCTAssertFalse(script.contains("repositories"))
+    }
+
+    // MARK: - Sources layout (for the Gradle plugin)
+
+    func testSourcesLayoutWritesOnlyTheKotlinFile() throws {
+        let files = try generate(layout: .sources)
+        XCTAssertEqual(files.map(\.path), ["keychest/keys/Secrets.kt", ".gitignore"])
+    }
+
+    func testSourcesLayoutHasTheSameSourceAsTheModule() throws {
+        XCTAssertEqual(try source(generate(layout: .sources)), try source(generate()))
+    }
+
+    func testSourcesLayoutHonoursPackageTypeAndGitignoreSettings() throws {
+        let yaml = sampleYAML + "\nkotlin:\n  package: com.acme.keys\n  type_name: Keys\n  gitignore: false"
+        XCTAssertEqual(try generate(yaml: yaml, layout: .sources).map(\.path), ["com/acme/keys/Keys.kt"])
+    }
+
+    // MARK: - The `current` alias
+
+    func testCurrentPointsAtTheOnlyGeneratedEnvironment() throws {
+        let text = try source(generate(environments: ["Debug"]))
+        XCTAssertTrue(text.contains("val current: SecretsEnvironment\n        get() = Debug\n"))
+        XCTAssertFalse(text.contains("object Release"), "other environments must not be generated")
+        XCTAssertFalse(text.contains("release-key-456"))
+    }
+
+    func testThereIsNoCurrentWhenSeveralEnvironmentsAreGenerated() throws {
+        XCTAssertFalse(try source(generate()).contains("val current"))
+    }
+
+    func testThereIsNoCurrentWithoutEnvironmentSecrets() throws {
+        let yaml = "backend: env\nenvironments: [Debug]\nglobal_secrets: [a]"
+        let text = try source(generate(secrets: ["a": "1"], yaml: yaml, environments: ["Debug"]))
+        XCTAssertFalse(text.contains("val current"))
+    }
+
+    func testCurrentEscapesAKeywordEnvironmentName() throws {
+        let text = try source(generate(secrets: ["aif": "1"], yaml: "backend: env\nenvironments: [if]\nenvironment_secrets: [a]"))
+        XCTAssertTrue(text.contains("get() = `if`"))
     }
 
     // MARK: - Source

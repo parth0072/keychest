@@ -78,6 +78,17 @@ public struct Config: Equatable {
         }
     }
 
+    /// Settings for Android projects that use the Keychest Gradle plugin.
+    public struct Android: Equatable {
+        /// Maps a build type to the environment it uses, for example `staging: Release`. A build type
+        /// that is not listed uses the environment with the same name, ignoring case (`debug` uses `Debug`).
+        public var buildTypes: [String: String]
+
+        public init(buildTypes: [String: String] = [:]) {
+            self.buildTypes = buildTypes
+        }
+    }
+
     public var backend: BackendKind
     /// Keychain service name (keychain backend only). Reverse-DNS is recommended.
     public var service: String?
@@ -93,6 +104,8 @@ public struct Config: Equatable {
     public var platforms: [Platform]
     /// Settings for the Kotlin (Android / JVM) module, used when `platforms` includes `kotlin`.
     public var kotlin: Kotlin
+    /// Settings for the Android Gradle plugin.
+    public var android: Android
 
     public init(backend: BackendKind = .keychain,
                 service: String? = nil,
@@ -102,7 +115,8 @@ public struct Config: Equatable {
                 globalSecrets: [String] = [],
                 output: Output = Output(),
                 platforms: [Platform] = [.swift],
-                kotlin: Kotlin = Kotlin()) {
+                kotlin: Kotlin = Kotlin(),
+                android: Android = Android()) {
         self.backend = backend
         self.service = service
         self.onePassword = onePassword
@@ -112,12 +126,13 @@ public struct Config: Equatable {
         self.output = output
         self.platforms = platforms
         self.kotlin = kotlin
+        self.android = android
     }
 }
 
 extension Config: Decodable {
     private enum CodingKeys: String, CodingKey {
-        case backend, service, onepassword, environments, output, platforms, kotlin
+        case backend, service, onepassword, environments, output, platforms, kotlin, android
         case environmentSecrets = "environment_secrets"
         case globalSecrets = "global_secrets"
     }
@@ -143,6 +158,13 @@ extension Config: Decodable {
             case path, gitignore
             case packageName = "package"
             case typeName = "type_name"
+        }
+    }
+
+    private struct AndroidDTO: Decodable {
+        var buildTypes: [String: String]?
+        enum CodingKeys: String, CodingKey {
+            case buildTypes = "build_types"
         }
     }
 
@@ -180,6 +202,11 @@ extension Config: Decodable {
             )
         } else {
             self.kotlin = kotlinDefaults
+        }
+        if let a = try c.decodeIfPresent(AndroidDTO.self, forKey: .android) {
+            self.android = Android(buildTypes: a.buildTypes ?? [:])
+        } else {
+            self.android = Android()
         }
     }
 }
@@ -229,6 +256,9 @@ extension Config {
         if environments.contains("Global") {
             throw KeychestError.invalidConfig("'Global' is reserved and cannot be used as an environment name.")
         }
+        if environments.contains("current") {
+            throw KeychestError.invalidConfig("'current' is reserved and cannot be used as an environment name.")
+        }
         if !environmentSecrets.isEmpty && environments.isEmpty {
             throw KeychestError.invalidConfig("`environment_secrets` requires at least one entry in `environments`.")
         }
@@ -245,6 +275,16 @@ extension Config {
         try Self.requireUnique(platforms.map(\.rawValue), label: "platform")
         try Naming.validatePackage(kotlin.packageName)
         try Naming.validateKotlinTypeName(kotlin.typeName)
+
+        for (buildType, environment) in android.buildTypes.sorted(by: { $0.key < $1.key }) {
+            guard !buildType.isEmpty, !buildType.contains(where: \.isWhitespace) else {
+                throw KeychestError.invalidConfig("`android.build_types` has the invalid build type name '\(buildType)'.")
+            }
+            guard environments.contains(environment) else {
+                let declared = environments.isEmpty ? "none" : environments.joined(separator: ", ")
+                throw KeychestError.invalidConfig("`android.build_types` maps '\(buildType)' to '\(environment)', which is not in `environments` (declared: \(declared)).")
+            }
+        }
 
         switch backend {
         case .keychain:
@@ -278,6 +318,26 @@ extension Config {
             }
             seen[property] = key
         }
+    }
+
+    /// The environment an Android build type uses: its entry in `android.build_types`, otherwise the
+    /// environment with the same name (an exact match first, then ignoring case). Returns `nil` when the
+    /// project has no environment secrets, because then every build type gets the same values.
+    public func environment(forBuildType buildType: String) throws -> String? {
+        guard !environmentSecrets.isEmpty else { return nil }
+        if let mapped = android.buildTypes[buildType] { return mapped }
+        if environments.contains(buildType) { return buildType }
+
+        let matches = environments.filter { $0.caseInsensitiveCompare(buildType) == .orderedSame }
+        if matches.count == 1 { return matches[0] }
+
+        let declared = environments.joined(separator: ", ")
+        let example = environments.contains("Release") ? "Release" : (environments.first ?? "Release")
+        let mapping = "\n  android:\n    build_types:\n      \(buildType): \(example)"
+        if matches.isEmpty {
+            throw KeychestError.invalidConfig("The build type '\(buildType)' has no matching environment (declared: \(declared)). Map it in your config, for example:\(mapping)")
+        }
+        throw KeychestError.invalidConfig("The build type '\(buildType)' matches several environments (\(matches.joined(separator: ", "))). Say which one it uses in your config, for example:\(mapping)")
     }
 
     /// Every backend account this config needs, optionally limited to some environments.

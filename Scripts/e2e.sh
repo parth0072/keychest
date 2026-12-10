@@ -53,4 +53,33 @@ if [ "$ACTUAL" != "$EXPECTED" ]; then
   echo "FAIL: decoded values differ from originals" >&2
   exit 1
 fi
+
+# The Android Gradle plugin asks for the Kotlin source of one build type at a time. (Scripts/e2e-android.sh
+# runs the plugin itself.) Each build type must get only its own environment, and no Gradle module.
+fail() { echo "FAIL: $*" >&2; exit 1; }
+
+check_sources() { # build type, the environment it holds, the environment it must not hold
+  local dir="sources-$1" file="sources-$1/keychest/keys/Secrets.kt"
+  "$BIN" generate --platforms kotlin --sources-only --build-type "$1" --output "$dir" >/dev/null
+  [ -f "$file" ] || fail "$file was not generated"
+  [ ! -e "$dir/build.gradle.kts" ] || fail "--sources-only wrote a Gradle module"
+  grep -q "object $2 " "$file" || fail "the $1 sources have no $2 environment"
+  if grep -q "object $3 " "$file"; then fail "the $1 sources hold the $3 environment"; fi
+  grep -q "val current: SecretsEnvironment" "$file" || fail "the $1 sources have no Secrets.current"
+  if grep -rE "dbg-key-123|rel-key-456|maps-key-789|cid-" "$dir"; then fail "plaintext secret found in the $1 sources"; fi
+}
+check_sources debug Debug Release
+check_sources release Release Debug
+
+expect_failure() { # a fragment of the error message, then the command that must fail
+  local fragment="$1" output status=0
+  shift
+  output="$("$@" 2>&1)" || status=$?
+  [ "$status" -ne 0 ] || fail "this should have failed: $*"
+  echo "$output" | grep -qi -- "$fragment" || fail "expected '$fragment' in the error: $output"
+}
+expect_failure "no matching environment" "$BIN" generate --platforms kotlin --sources-only --build-type staging --output sources-staging
+expect_failure "not both" "$BIN" generate --platforms kotlin --build-type debug --environments Debug --output sources-both
+expect_failure "kotlin" "$BIN" generate --sources-only --output sources-swift
+
 echo "e2e OK"

@@ -1,0 +1,18 @@
+# Example: an Android app that uses the Keychest Gradle plugin.
+# The plugin generates the Kotlin code for each build variant, so a debug build only holds the Debug values.
+backend: keychain
+service: com.example.myapp
+
+platforms: [kotlin]
+
+environments: [Debug, Release]
+environment_secrets: [apiKey]      # stored as apiKeyDebug / apiKeyRelease
+global_secrets: [MAPS_API_KEY]     # stored as MAPS_API_KEY, read in code as Secrets.Global.mapsApiKey
+
+kotlin:
+  package: com.example.myapp.keys  # the package of the generated Secrets object
+
+android:
+  build_types:                     # a build type uses the environment with the same name (ignoring case)
+    staging: Release               # this one has no such environment, so say which one it uses
+    benchmark: Release
