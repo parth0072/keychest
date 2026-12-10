@@ -17,3 +17,9 @@ updates:
     directory: /Examples/keychest-sample-android
     schedule:
       interval: weekly
+
+  # The Keychest Gradle plugin's Gradle, Kotlin and Android Gradle plugin API versions.
+  - package-ecosystem: gradle
+    directory: /gradle-plugin
+    schedule:
+      interval: weekly
