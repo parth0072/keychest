@@ -20,8 +20,8 @@ Keychest is a convenience and hygiene tool. It is deliberately honest about what
 - **A decompiled Android app.** The Kotlin decoder and salt ship in the app's dex files, and tools such as jadx can recover the values. Code shrinking and renaming with R8 do not change that.
 - **Malware or a malicious process running as you.** Any process running as your user can ask the Keychain for items once it is unlocked (macOS may prompt, depending on the item's access control).
 - **The generated folder.** It contains the encoded values and the salt side by side, so anyone who can read it can decode it. It is owner-only and excluded from macOS backups, but a process running as you, a sync service such as iCloud Drive, or someone with your disk can still read it. Treat it like a secret: git-ignored, not shared, and denied to AI tools.
-- **Every environment in one build.** By default the generated code contains the secrets of all environments, so a Debug build ships your Release key. Generate only what each build needs with `--environments`.
-- **A malicious `.keychest.yml`.** It decides which Keychain service or 1Password item Keychest reads and where it writes. Treat it like a build script, and only run Keychest on repositories you trust.
+- **Every environment in one build.** By default the generated code contains the secrets of all environments, so a Debug build ships your Release key. Generate only what each build needs with `--environments`. The Android Gradle plugin does this for each build variant.
+- **A malicious `.keychest.yml`.** It decides which Keychain service or 1Password item Keychest reads and where it writes. Treat it like a build script, and only run Keychest on repositories you trust. With the Android Gradle plugin, every Gradle build of the app runs Keychest with that config, so the same goes for building a project you have not read.
 - **Compromised CI.** Whoever controls the CI job can read the secrets it injects.
 - **Revocation.** If a secret leaks, rotate it. Keychest cannot un-leak anything.
 

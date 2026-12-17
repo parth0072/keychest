@@ -46,8 +46,21 @@ jobs:
       - name: End-to-end (generate, Gradle build, round-trip)
         run: Scripts/e2e-kotlin.sh
 
+  gradle-plugin:
+    # The Keychest Gradle plugin's own tests. They use a stand-in for the keychest command.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Test and validate the plugin
+        working-directory: gradle-plugin
+        run: ./gradlew --no-daemon --console=plain check
+
   android:
-    # Builds the Android sample with the Android Gradle plugin, against the generated Kotlin module.
+    # Builds the Android sample with the Keychest Gradle plugin and checks what ends up in the APKs.
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

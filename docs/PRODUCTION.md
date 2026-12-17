@@ -17,14 +17,15 @@ By default `keychest generate` puts the secrets of **every** environment into th
 
 - On developer machines, store only Debug values and run `keychest generate --environments Debug`.
 - Keep Release values in your CI's secret store, and run `keychest generate --environments Release` on the release pipeline.
-- In Swift, choose the environment with `#if DEBUG` so each build only refers to what exists. On Android, generating per build type is on the [roadmap](../README.md#roadmap). Until then the generated module holds every environment you generate.
+- In Swift, choose the environment with `#if DEBUG` so each build only refers to what exists.
+- On Android, the [Gradle plugin](REFERENCE.md#android-gradle-plugin) (a preview) does this for you: each build variant (its build type and flavors) is generated with only the one environment it uses, so a debug build never carries your Release key. Without the plugin, the generated module holds every environment you generate.
 
 ## 3. Protect the generated folders
 
 `KeychestKeys/` and `keychest-keys/` hold the encoded values next to their salt, which is as good as plain text for anyone who can read them.
 
 - Keychest writes them owner-only (folders 0700, files 0600) and excludes them from backups on macOS. They are git-ignored by default.
-- Never `git add -f` them. Don't upload them as CI artifacts or cache them, and delete them after the build.
+- Never `git add -f` them. Don't upload them as CI artifacts or cache them, and delete them after the build. With the Android Gradle plugin the generated source is in `build/generated/keychest/`, so the same goes for `build/` folders and any shared Gradle build cache.
 - Keep projects out of cloud-synced folders such as iCloud Drive's Desktop and Documents, or generate only on CI. Keychest can't stop a sync service from copying them.
 - Keep them out of reach of AI assistants: see the [assistant guide](AI_ASSISTANTS.md).
 

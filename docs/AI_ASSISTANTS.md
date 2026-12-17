@@ -9,8 +9,8 @@ Goal: let an assistant work on your app without being able to read your real sec
 
 ## What you should still lock down
 
-1. **The generated folder** (`KeychestKeys/` by default, `keychest-keys/` for Kotlin). Values are encoded, but the salt is next to them, so decoding is trivial.
-2. **Shell access to the secret stores.** An assistant that can run commands can run `security find-generic-password -w`, `op read`, or `keychest generate`.
+1. **The generated folder** (`KeychestKeys/` by default, `keychest-keys/` for Kotlin, and `build/generated/keychest/` with the Android Gradle plugin). Values are encoded, but the salt is next to them, so decoding is trivial.
+2. **Shell access to the secret stores.** An assistant that can run commands can run `security find-generic-password -w`, `op read`, or `keychest generate`. With the Android Gradle plugin, a Gradle build runs `keychest` too, so an assistant that can run Gradle can make it read your Keychain.
 
 ## Claude Code example
 
@@ -22,6 +22,7 @@ Goal: let an assistant work on your app without being able to read your real sec
     "deny": [
       "Read(./KeychestKeys/**)",
       "Read(./keychest-keys/**)",
+      "Read(./**/build/generated/keychest/**)",
       "Read(./.env)",
       "Read(./.env.*)",
       "Bash(security *)",
@@ -38,3 +39,5 @@ Permission rule syntax can change between versions; confirm with `/permissions` 
 ## Workflow
 
 Run `keychest generate` yourself in a terminal, then let the assistant build and test against the generated package (it only needs to compile it, not read it). Other assistants offer similar ignore/deny settings; use whichever applies.
+
+With the Android Gradle plugin there is no separate step, because every build generates. If you do not want an assistant to trigger that, build with the generated module instead, or keep Gradle commands out of its allowed list.

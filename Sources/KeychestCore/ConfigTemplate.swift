@@ -44,5 +44,9 @@ public enum ConfigTemplate {
     #   type_name: Secrets
     #   gitignore: true
 
+    # android:                    # Android Gradle plugin: a build variant uses the environment named like itself,
+    #   build_types:              # its product flavor or its build type (ignoring case). Say here when it
+    #     staging: Release        # should use another one. `flavors:` and `variants:` work the same way.
+
     """
 }

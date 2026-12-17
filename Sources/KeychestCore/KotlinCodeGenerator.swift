@@ -1,5 +1,14 @@
 import Foundation
 
+/// How generated Kotlin is laid out on disk.
+public enum KotlinLayout: Equatable {
+    /// A complete Gradle module (`build.gradle.kts` and `src/main/kotlin/...`) that a project depends on.
+    case module
+    /// Only the Kotlin source file, in folders named after its package. The Gradle plugin adds it to an
+    /// app's own sources.
+    case sources
+}
+
 /// Turns resolved secrets into a small Kotlin/JVM Gradle module that Android apps (or any
 /// JVM project) depend on. The generated API mirrors the Swift one.
 public struct KotlinCodeGenerator {
@@ -12,13 +21,20 @@ public struct KotlinCodeGenerator {
         self.salt = salt
     }
 
-    public func generate(from secrets: ResolvedSecrets) -> [GeneratedFile] {
+    public func generate(from secrets: ResolvedSecrets, layout: KotlinLayout = .module) -> [GeneratedFile] {
         let kotlin = config.kotlin
         let packagePath = kotlin.packageName.replacingOccurrences(of: ".", with: "/")
-        var files = [
-            GeneratedFile(path: "build.gradle.kts", contents: buildScript()),
-            GeneratedFile(path: "src/main/kotlin/\(packagePath)/\(kotlin.typeName).kt", contents: source(from: secrets)),
-        ]
+        let sourcePath = "\(packagePath)/\(kotlin.typeName).kt"
+        var files: [GeneratedFile]
+        switch layout {
+        case .module:
+            files = [
+                GeneratedFile(path: "build.gradle.kts", contents: buildScript()),
+                GeneratedFile(path: "src/main/kotlin/\(sourcePath)", contents: source(from: secrets)),
+            ]
+        case .sources:
+            files = [GeneratedFile(path: sourcePath, contents: source(from: secrets))]
+        }
         if kotlin.gitignore {
             files.append(.gitignore)
         }
@@ -94,6 +110,14 @@ public struct KotlinCodeGenerator {
             out += "\n    object \(Naming.kotlinIdentifier(env.name)) : \(type)Environment {\n"
             out += env.secrets.map(property).joined(separator: "\n")
             out += "    }\n"
+        }
+
+        // Code that holds exactly one environment (a build generated for one build type) gets a name that
+        // does not depend on which one it is, so shared code can read `Secrets.current` in every build.
+        if environments.count == 1, let env = environments.first {
+            out += "\n    /** The environment this code was generated for. */\n"
+            out += "    val current: \(type)Environment\n"
+            out += "        get() = \(Naming.kotlinIdentifier(env.name))\n"
         }
         out += "}\n\n"
 

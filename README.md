@@ -104,10 +104,12 @@ val id = Secrets.Global.clientID
 
 Try the [Android sample app](Examples/keychest-sample-android). Building both apps from one repo? Use `platforms: [swift, kotlin]`.
 
+**Gradle plugin (preview).** Instead of running `keychest generate` yourself, the [Keychest Gradle plugin](docs/REFERENCE.md#android-gradle-plugin) runs it for every build variant. A debug build then holds only the Debug values and a release build only the Release ones, and you write `Secrets.current` in both. Product flavors work too: a white-label brand can have an environment of its own. It is not published yet: the [sample app](Examples/keychest-sample-android) uses it straight from this repository.
+
 ## Good to know
 
 - **Going live?** Read [Using Keychest in production](docs/PRODUCTION.md) first: what belongs in an app, keeping environments apart, and protecting the generated folders.
-- **Run `keychest generate` again** when a secret changes. The generated folders are git-ignored, so after cloning, each developer runs `keychest set` and `keychest generate` once.
+- **Run `keychest generate` again** when a secret changes. The generated folders are git-ignored, so after cloning, each developer runs `keychest set` and `keychest generate` once. (The Android Gradle plugin does this for you on every build.)
 - **Tests:** use the generated `SecretsEnvironmentProtocol` (Swift) or `SecretsEnvironment` (Kotlin) in your code, so a test can pass in a fake.
 - **Xcode:** run `keychest generate` before building, not in a Run Script phase, because its sandbox can block the Keychain.
 - **CI** has no Keychain: use the `env` backend, as shown in the [reference](docs/REFERENCE.md#ci).
@@ -119,8 +121,8 @@ Try the [Android sample app](Examples/keychest-sample-android). Building both ap
 
 **Next** (no dates yet; ideas and PRs are welcome):
 
-- **Android Gradle plugin:** run `keychest generate` before builds, and feed secrets to `BuildConfig` and manifest placeholders (for keys such as a Maps API key)
-- **Build flavors:** white-label apps, and Android build types and flavors mapped to Keychest environments
+- **Android Gradle plugin:** a preview already runs `keychest generate` for each build variant, with build types and product flavors mapped to environments ([details](docs/REFERENCE.md#android-gradle-plugin)). Still to do: publish it, and feed secrets to `BuildConfig` and manifest placeholders (for keys such as a Maps API key)
+- **White-label apps on iOS:** Xcode schemes or configurations mapped to environments, as the plugin does for Android flavors
 - **CI-friendly names:** variables like `API_KEY_DEBUG` for per-environment secrets (today they are `API_KEYDebug`)
 - **Touch ID–protected** Keychain items
 - **More backends:** Bitwarden, Vault, AWS

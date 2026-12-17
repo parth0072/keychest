@@ -1,0 +1,21 @@
+# Example: a white-label Android app with the Keychest Gradle plugin. Each brand is a product flavor.
+# A build variant uses the first environment it finds, looking from the most specific name to the least:
+#   1. an environment named like the variant      acmeRelease uses AcmeRelease
+#   2. an environment named like one of its flavors   betaDebug and betaRelease use Beta
+#   3. an environment named like its build type   acmeDebug uses Debug, gammaRelease uses Release
+# Names match ignoring case. A variant that finds none fails the build and says what it looked for.
+backend: keychain
+service: com.example.whitelabel
+
+platforms: [kotlin]
+
+environments: [AcmeRelease, Beta, Debug, Release]
+environment_secrets: [apiKey]      # stored as apiKeyAcmeRelease, apiKeyBeta, apiKeyDebug, apiKeyRelease
+global_secrets: [MAPS_API_KEY]     # the same in every brand
+
+kotlin:
+  package: com.example.whitelabel.keys
+
+android:
+  variants:                        # only for exceptions: a variant that is named like no environment
+    acmeStaging: AcmeRelease
