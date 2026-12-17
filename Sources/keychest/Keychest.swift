@@ -199,8 +199,11 @@ extension Keychest {
         @Option(help: "Comma-separated environments to include, e.g. Debug. Defaults to all. Useful to keep Release secrets off dev machines.")
         var environments: String?
 
-        @Option(name: .customLong("build-type"), help: "Android build type, such as debug or release. Includes only the environment it uses (see `android.build_types` in the config). Use instead of --environments.")
+        @Option(name: .customLong("build-type"), help: "Android build type, such as debug or release. Includes only the environment it uses (see `android` in the config). Use instead of --environments.")
         var buildType: String?
+
+        @Option(name: .customLong("flavors"), help: "Comma-separated Android product flavors of the build, such as acme,free. Goes with --build-type, to find the environment of a flavored build.")
+        var flavors: String?
 
         @Option(help: "Comma-separated platforms to generate: swift, kotlin. Defaults to `platforms` in the config (swift if unset).")
         var platforms: String?
@@ -218,9 +221,12 @@ extension Keychest {
                 if buildType != nil && environments != nil {
                     throw KeychestError.invalidConfig("Use either --environments or --build-type, not both.")
                 }
+                if flavors != nil && buildType == nil {
+                    throw KeychestError.invalidConfig("--flavors goes with --build-type. Pass both.")
+                }
                 var only = splitList(environments)
                 if let buildType {
-                    only = try config.environment(forBuildType: buildType).map { [$0] }
+                    only = try config.environment(forBuildType: buildType, flavors: splitList(flavors) ?? []).map { [$0] }
                 }
                 var seen = Swift.Set<Platform>()
                 let targets = (try splitList(platforms).map(Platform.parse) ?? config.platforms)

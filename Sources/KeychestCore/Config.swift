@@ -79,13 +79,27 @@ public struct Config: Equatable {
     }
 
     /// Settings for Android projects that use the Keychest Gradle plugin.
+    ///
+    /// A build variant uses the environment found by looking at its name, then its product flavors, then
+    /// its build type, in that order (see `environment(forBuildType:flavors:)`). Each of the three tables
+    /// below says which environment a name uses when it is not simply the environment with the same name.
     public struct Android: Equatable {
         /// Maps a build type to the environment it uses, for example `staging: Release`. A build type
         /// that is not listed uses the environment with the same name, ignoring case (`debug` uses `Debug`).
         public var buildTypes: [String: String]
+        /// Maps a product flavor to the environment its variants use, for example `acme: Acme`. A flavor
+        /// that is not listed uses the environment with the same name, if there is one.
+        public var flavors: [String: String]
+        /// Maps a build variant to the environment it uses, for example `acmeStaging: AcmeRelease`. A
+        /// variant that is not listed uses the environment with the same name, if there is one.
+        public var variants: [String: String]
 
-        public init(buildTypes: [String: String] = [:]) {
+        public init(buildTypes: [String: String] = [:],
+                    flavors: [String: String] = [:],
+                    variants: [String: String] = [:]) {
             self.buildTypes = buildTypes
+            self.flavors = flavors
+            self.variants = variants
         }
     }
 
@@ -163,8 +177,11 @@ extension Config: Decodable {
 
     private struct AndroidDTO: Decodable {
         var buildTypes: [String: String]?
+        var flavors: [String: String]?
+        var variants: [String: String]?
         enum CodingKeys: String, CodingKey {
             case buildTypes = "build_types"
+            case flavors, variants
         }
     }
 
@@ -204,7 +221,9 @@ extension Config: Decodable {
             self.kotlin = kotlinDefaults
         }
         if let a = try c.decodeIfPresent(AndroidDTO.self, forKey: .android) {
-            self.android = Android(buildTypes: a.buildTypes ?? [:])
+            self.android = Android(buildTypes: a.buildTypes ?? [:],
+                                   flavors: a.flavors ?? [:],
+                                   variants: a.variants ?? [:])
         } else {
             self.android = Android()
         }
@@ -276,13 +295,20 @@ extension Config {
         try Naming.validatePackage(kotlin.packageName)
         try Naming.validateKotlinTypeName(kotlin.typeName)
 
-        for (buildType, environment) in android.buildTypes.sorted(by: { $0.key < $1.key }) {
-            guard !buildType.isEmpty, !buildType.contains(where: \.isWhitespace) else {
-                throw KeychestError.invalidConfig("`android.build_types` has the invalid build type name '\(buildType)'.")
-            }
-            guard environments.contains(environment) else {
-                let declared = environments.isEmpty ? "none" : environments.joined(separator: ", ")
-                throw KeychestError.invalidConfig("`android.build_types` maps '\(buildType)' to '\(environment)', which is not in `environments` (declared: \(declared)).")
+        let androidTables = [
+            (key: "build_types", noun: "build type", mappings: android.buildTypes),
+            (key: "flavors", noun: "flavor", mappings: android.flavors),
+            (key: "variants", noun: "variant", mappings: android.variants),
+        ]
+        for table in androidTables {
+            for (name, environment) in table.mappings.sorted(by: { $0.key < $1.key }) {
+                guard !name.isEmpty, !name.contains(where: \.isWhitespace) else {
+                    throw KeychestError.invalidConfig("`android.\(table.key)` has the invalid \(table.noun) name '\(name)'.")
+                }
+                guard environments.contains(environment) else {
+                    let declared = environments.isEmpty ? "none" : environments.joined(separator: ", ")
+                    throw KeychestError.invalidConfig("`android.\(table.key)` maps '\(name)' to '\(environment)', which is not in `environments` (declared: \(declared)).")
+                }
             }
         }
 
@@ -320,24 +346,109 @@ extension Config {
         }
     }
 
-    /// The environment an Android build type uses: its entry in `android.build_types`, otherwise the
-    /// environment with the same name (an exact match first, then ignoring case). Returns `nil` when the
-    /// project has no environment secrets, because then every build type gets the same values.
-    public func environment(forBuildType buildType: String) throws -> String? {
+    /// The environment an Android build variant uses. Going from the most specific name to the least, the
+    /// first of these that gives an answer wins:
+    ///
+    /// 1. the variant, such as `acmeRelease`: its entry in `android.variants`, otherwise the environment with that name,
+    /// 2. its product flavors, such as `acme`: their entries in `android.flavors`, otherwise environments with those names,
+    /// 3. its build type, such as `release`: its entry in `android.build_types`, otherwise the environment with that name.
+    ///
+    /// A name matches an environment exactly first, then ignoring case. A variant without flavors goes straight
+    /// to its build type, and so does one whose name and flavors match nothing, so flavors that do not carry
+    /// secrets (`free` and `paid`) can be ignored. Returns `nil` when the project has no environment secrets,
+    /// because then every variant gets the same values.
+    public func environment(forBuildType buildType: String, flavors: [String] = []) throws -> String? {
         guard !environmentSecrets.isEmpty else { return nil }
-        if let mapped = android.buildTypes[buildType] { return mapped }
-        if environments.contains(buildType) { return buildType }
 
-        let matches = environments.filter { $0.caseInsensitiveCompare(buildType) == .orderedSame }
-        if matches.count == 1 { return matches[0] }
+        let variant = Self.variantName(buildType: buildType, flavors: flavors)
+        if !flavors.isEmpty {
+            switch lookup(variant, mappings: android.variants) {
+            case .found(let environment):
+                return environment
+            case .several(let matches):
+                throw KeychestError.invalidConfig("The variant '\(variant)' matches several environments (\(matches.joined(separator: ", "))). Say which one it uses in your config, for example:\(mappingExample("variants", variant, matches[0]))")
+            case .none:
+                break
+            }
 
-        let declared = environments.joined(separator: ", ")
-        let example = environments.contains("Release") ? "Release" : (environments.first ?? "Release")
-        let mapping = "\n  android:\n    build_types:\n      \(buildType): \(example)"
-        if matches.isEmpty {
-            throw KeychestError.invalidConfig("The build type '\(buildType)' has no matching environment (declared: \(declared)). Map it in your config, for example:\(mapping)")
+            var used: [(flavor: String, environment: String)] = []
+            for flavor in flavors {
+                switch lookup(flavor, mappings: android.flavors) {
+                case .found(let environment):
+                    used.append((flavor, environment))
+                case .several(let matches):
+                    throw KeychestError.invalidConfig("The flavor '\(flavor)' matches several environments (\(matches.joined(separator: ", "))). Say which one it uses in your config, for example:\(mappingExample("flavors", flavor, matches[0]))")
+                case .none:
+                    break
+                }
+            }
+            var distinct: [String] = []
+            for environment in used.map(\.environment) where !distinct.contains(environment) {
+                distinct.append(environment)
+            }
+            if distinct.count == 1 { return distinct[0] }
+            if distinct.count > 1 {
+                throw KeychestError.invalidConfig("The flavors \(Self.quoted(used.map(\.flavor))) use different environments (\(distinct.joined(separator: ", "))), so the variant '\(variant)' has no single one. Say which one it uses in your config, for example:\(mappingExample("variants", variant, distinct[0]))")
+            }
         }
-        throw KeychestError.invalidConfig("The build type '\(buildType)' matches several environments (\(matches.joined(separator: ", "))). Say which one it uses in your config, for example:\(mapping)")
+
+        switch lookup(buildType, mappings: android.buildTypes) {
+        case .found(let environment):
+            return environment
+        case .several(let matches):
+            throw KeychestError.invalidConfig("The build type '\(buildType)' matches several environments (\(matches.joined(separator: ", "))). Say which one it uses in your config, for example:\(mappingExample("build_types", buildType, exampleEnvironment))")
+        case .none:
+            let declared = environments.joined(separator: ", ")
+            if flavors.isEmpty {
+                throw KeychestError.invalidConfig("The build type '\(buildType)' has no matching environment (declared: \(declared)). Map it in your config, for example:\(mappingExample("build_types", buildType, exampleEnvironment))")
+            }
+            let noun = flavors.count == 1 ? "flavor" : "flavors"
+            throw KeychestError.invalidConfig("The variant '\(variant)' has no matching environment (declared: \(declared)). It looked for '\(variant)', then the \(noun) \(Self.quoted(flavors)), then the build type '\(buildType)'. Map it in your config, for example:\(mappingExample("variants", variant, exampleEnvironment))")
+        }
+    }
+
+    private enum Lookup {
+        case found(String)
+        case several([String])
+        case none
+    }
+
+    /// The environment a name stands for: its entry in `mappings`, otherwise the environment with that name
+    /// (an exact match first, then ignoring case).
+    private func lookup(_ name: String, mappings: [String: String]) -> Lookup {
+        if let mapped = mappings[name] { return .found(mapped) }
+        if environments.contains(name) { return .found(name) }
+        let matches = environments.filter { $0.caseInsensitiveCompare(name) == .orderedSame }
+        switch matches.count {
+        case 0: return .none
+        case 1: return .found(matches[0])
+        default: return .several(matches)
+        }
+    }
+
+    /// The name the Android Gradle plugin gives a variant: its flavors, then its build type, in camel case
+    /// (`acme` + `free` + `debug` is `acmeFreeDebug`).
+    private static func variantName(buildType: String, flavors: [String]) -> String {
+        let words = flavors + [buildType]
+        return (words.prefix(1) + words.dropFirst().map { word in
+            word.first.map { $0.uppercased() + word.dropFirst() } ?? word
+        }).joined()
+    }
+
+    /// `'a'`, `'a' and 'b'`, `'a', 'b' and 'c'`.
+    private static func quoted(_ names: [String]) -> String {
+        let quoted = names.map { "'\($0)'" }
+        guard quoted.count > 1 else { return quoted.joined() }
+        return quoted.dropLast().joined(separator: ", ") + " and " + quoted[quoted.count - 1]
+    }
+
+    /// An environment to use in the example of how to map a name: `Release` when there is one.
+    private var exampleEnvironment: String {
+        environments.contains("Release") ? "Release" : (environments.first ?? "Release")
+    }
+
+    private func mappingExample(_ table: String, _ name: String, _ environment: String) -> String {
+        "\n  android:\n    \(table):\n      \(name): \(environment)"
     }
 
     /// Every backend account this config needs, optionally limited to some environments.
