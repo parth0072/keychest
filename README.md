@@ -104,7 +104,7 @@ val id = Secrets.Global.clientID
 
 Try the [Android sample app](Examples/keychest-sample-android). Building both apps from one repo? Use `platforms: [swift, kotlin]`.
 
-**Gradle plugin (preview).** Instead of running `keychest generate` yourself, the [Keychest Gradle plugin](docs/REFERENCE.md#android-gradle-plugin) runs it for every build variant. A debug build then holds only the Debug values and a release build only the Release ones, and you write `Secrets.current` in both. It is not published yet: the [sample app](Examples/keychest-sample-android) uses it straight from this repository.
+**Gradle plugin (preview).** Instead of running `keychest generate` yourself, the [Keychest Gradle plugin](docs/REFERENCE.md#android-gradle-plugin) runs it for every build variant. A debug build then holds only the Debug values and a release build only the Release ones, and you write `Secrets.current` in both. Product flavors work too: a white-label brand can have an environment of its own. It is not published yet: the [sample app](Examples/keychest-sample-android) uses it straight from this repository.
 
 ## Good to know
 
@@ -121,8 +121,8 @@ Try the [Android sample app](Examples/keychest-sample-android). Building both ap
 
 **Next** (no dates yet; ideas and PRs are welcome):
 
-- **Android Gradle plugin:** a preview already runs `keychest generate` for each build variant ([details](docs/REFERENCE.md#android-gradle-plugin)). Still to do: publish it, and feed secrets to `BuildConfig` and manifest placeholders (for keys such as a Maps API key)
-- **Build flavors:** white-label apps, and Android product flavors mapped to Keychest environments (build types already are)
+- **Android Gradle plugin:** a preview already runs `keychest generate` for each build variant, with build types and product flavors mapped to environments ([details](docs/REFERENCE.md#android-gradle-plugin)). Still to do: publish it, and feed secrets to `BuildConfig` and manifest placeholders (for keys such as a Maps API key)
+- **White-label apps on iOS:** Xcode schemes or configurations mapped to environments, as the plugin does for Android flavors
 - **CI-friendly names:** variables like `API_KEY_DEBUG` for per-environment secrets (today they are `API_KEYDebug`)
 - **Touch ID–protected** Keychain items
 - **More backends:** Bitwarden, Vault, AWS

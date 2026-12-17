@@ -16,7 +16,8 @@ Every command takes `-c <path>` to use another config file. `check` and `generat
 
 `generate` has two more options, made for the [Android Gradle plugin](#android-gradle-plugin):
 
-- `--build-type debug` reads only the environment that Android build type uses (see `android.build_types` below), instead of `--environments`. The two cannot be combined.
+- `--build-type debug` reads only the environment that Android build type uses (see [which environment a variant uses](#which-environment-a-variant-uses)), instead of `--environments`. The two cannot be combined.
+- `--flavors acme,free` goes with `--build-type`: the product flavors of the build, one for each flavor dimension. They can change which environment is used.
 - `--sources-only` writes just the Kotlin source file, in folders named after its package, instead of a Gradle module. It needs `--platforms kotlin`.
 
 When the generated Kotlin holds exactly one environment, as it does with either option, it also has `Secrets.current`, which is that environment. That is why `current` cannot be an environment name.
@@ -38,11 +39,35 @@ kotlin:                    # the Kotlin module (all optional)
 android:                   # only for the Android Gradle plugin (optional)
   build_types:
     staging: Release       # the staging build type uses the Release environment
+  flavors:
+    acme: AcmeBrand        # every variant of the acme flavor uses the AcmeBrand environment
+  variants:
+    acmeStaging: Release   # this one variant uses Release
 ```
 
 Names use letters, digits and underscores and start with a letter. `MySecretKey` becomes the property `mySecretKey`, and `MAPS_API_KEY` becomes `mapsApiKey`. More examples are in [`Examples/`](../Examples).
 
-A build type uses the environment with the same name, ignoring case: `debug` uses `Debug`. List a build type under `android.build_types` when it has no such environment, or should use another one. A config without `environment_secrets` needs no mapping, because every build type gets the same values.
+### Which environment a variant uses
+
+A build variant uses the first environment it finds, looking from the most specific name to the least:
+
+| Looks at | For `acmeRelease` | Uses |
+| --- | --- | --- |
+| the variant | `acmeRelease` | its entry under `android.variants`, or the environment named like it |
+| each product flavor | `acme` | its entry under `android.flavors`, or the environment named like it |
+| the build type | `release` | its entry under `android.build_types`, or the environment named like it |
+
+A name is matched exactly first, then ignoring case, so `debug` uses `Debug`. An app without flavors only has the last row. A config without `environment_secrets` needs no mapping, because every variant gets the same values. If nothing is found, the build fails and the message lists the names it looked for, with a line to add to your config.
+
+Flavors that carry no secrets, such as `free` and `paid`, need nothing: no environment is named like them, so the build type decides, as it does without flavors. For a white-label app, give each brand an environment (see [`Examples/android-flavors.keychest.yml`](../Examples/android-flavors.keychest.yml)):
+
+```yaml
+environments: [AcmeRelease, Beta, Debug, Release]
+```
+
+With that, `acmeRelease` uses `AcmeRelease` (its own name), `betaDebug` and `betaRelease` both use `Beta` (the flavor), and `acmeDebug` or `gammaRelease` use `Debug` and `Release` (the build type). Set each environment's secrets with `keychest set apiKey -e AcmeRelease`. A variant only needs the secrets of the environment it uses.
+
+With several flavor dimensions, `--flavors` lists them in the order of the dimensions. If two flavors are named like different environments, the variant has no single answer: say which one it uses under `android.variants`. Variant names are the ones Gradle shows, such as `acmeFreeDebug`.
 
 ## Android Gradle plugin
 
@@ -79,7 +104,8 @@ Things to know:
 - **The Keychain** is read by the `keychest` command that Gradle starts. macOS may ask for permission the first time: choose Always Allow. In CI, use the `env` backend as shown [below](#ci).
 - **A missing secret** fails the build and names the secret. No value is ever printed.
 - **The generated source** is in `app/build/generated/keychest/<variant>/`, readable by its owner only. Treat `build/` like the generated folders in [production](PRODUCTION.md#3-protect-the-generated-folders).
-- **Not there yet:** product flavors (the build type decides the environment), `BuildConfig` fields and manifest placeholders.
+- **Product flavors** are passed on, so a variant can use the environment of its flavor (see [which environment a variant uses](#which-environment-a-variant-uses)).
+- **Not there yet:** `BuildConfig` fields and manifest placeholders.
 
 ## Backends
 

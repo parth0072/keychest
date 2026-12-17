@@ -18,7 +18,7 @@ By default `keychest generate` puts the secrets of **every** environment into th
 - On developer machines, store only Debug values and run `keychest generate --environments Debug`.
 - Keep Release values in your CI's secret store, and run `keychest generate --environments Release` on the release pipeline.
 - In Swift, choose the environment with `#if DEBUG` so each build only refers to what exists.
-- On Android, the [Gradle plugin](REFERENCE.md#android-gradle-plugin) (a preview) does this for you: each build type is generated with only its own environment, so a debug build never carries your Release key. Without the plugin, the generated module holds every environment you generate.
+- On Android, the [Gradle plugin](REFERENCE.md#android-gradle-plugin) (a preview) does this for you: each build variant (its build type and flavors) is generated with only the one environment it uses, so a debug build never carries your Release key. Without the plugin, the generated module holds every environment you generate.
 
 ## 3. Protect the generated folders
 

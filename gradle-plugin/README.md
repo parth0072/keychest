@@ -5,7 +5,7 @@
 ## How it works
 
 - `KeychestPlugin` waits for `com.android.application`. For every variant it registers a `keychestGenerate<Variant>` task and adds the task's output folder as a generated Kotlin source folder, through the Android Gradle plugin's variant API. Anything that reads the variant's sources then runs the task first.
-- `KeychestGenerateTask` deletes its output folder and runs `keychest generate --platforms kotlin --sources-only --build-type <build type> --output <folder>`. `keychest` picks the environment for the build type, reads its secrets, and writes the source owner-only.
+- `KeychestGenerateTask` deletes its output folder and runs `keychest generate --platforms kotlin --sources-only --build-type <build type> [--flavors <flavors>] --output <folder>`. The plugin only passes on the variant's build type and product flavors (`--flavors` is left out for an app without flavors). `keychest` picks the environment from them (the variant's name, then its flavors, then its build type), reads its secrets, and writes the source owner-only.
 - The task is untracked on purpose: the values live outside the build, so Gradle cannot tell when they change, and the output holds them, so it must never be cached. It drops the command's normal output and shows only its error message when it fails.
 
 ## Develop
