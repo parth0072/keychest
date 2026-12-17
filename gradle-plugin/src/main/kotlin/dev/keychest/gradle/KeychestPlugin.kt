@@ -31,7 +31,10 @@ class KeychestPlugin : Plugin<Project> {
                     task.description = "Generates the Keychest secrets for the ${variant.name} variant."
                     task.executable.set(keychest.executable)
                     task.configFile.set(keychest.configFile)
+                    task.variantName.set(variant.name)
                     task.buildType.set(variant.buildType ?: variant.name)
+                    // One flavor per dimension. Keychest uses them to find the environment, if any is named like them.
+                    task.flavors.set(variant.productFlavors.map { (_, flavor) -> flavor })
                     task.outputDir.set(project.layout.buildDirectory.dir("generated/keychest/${variant.name}"))
                 }
                 variant.sources.kotlin?.addGeneratedSourceDirectory(generate, KeychestGenerateTask::outputDir)

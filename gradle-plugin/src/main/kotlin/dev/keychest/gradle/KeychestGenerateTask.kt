@@ -4,6 +4,7 @@ import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.OutputDirectory
@@ -40,6 +41,23 @@ abstract class KeychestGenerateTask : DefaultTask() {
     @get:Internal
     abstract val buildType: Property<String>
 
+    /**
+     * The product flavors of the variant, such as `acme`, one for each flavor dimension and in the order of
+     * the dimensions. Empty for an app without flavors. Keychest looks at the variant's name, then its
+     * flavors, then its build type, to find the environment.
+     */
+    @get:Internal
+    abstract val flavors: ListProperty<String>
+
+    /** The name of the variant, such as `acmeDebug`, for messages. It is the build type when there are no flavors. */
+    @get:Internal
+    abstract val variantName: Property<String>
+
+    init {
+        variantName.convention(buildType)
+        flavors.convention(emptyList())
+    }
+
     /** Where the Kotlin source goes. It is deleted and written again on every run. */
     @get:OutputDirectory
     abstract val outputDir: DirectoryProperty
@@ -70,8 +88,10 @@ abstract class KeychestGenerateTask : DefaultTask() {
                     "--platforms", "kotlin",
                     "--sources-only",
                     "--build-type", buildType.get(),
-                    "--output", output.absolutePath,
                 )
+                if (flavors.get().isNotEmpty()) spec.args("--flavors", flavors.get().joinToString(","))
+                // The output folder comes last.
+                spec.args("--output", output.absolutePath)
                 spec.standardOutput = OutputStream.nullOutputStream()
                 spec.errorOutput = errors
                 spec.isIgnoreExitValue = true
@@ -86,7 +106,7 @@ abstract class KeychestGenerateTask : DefaultTask() {
 
         if (exitValue != 0) {
             val message = errors.toString(Charsets.UTF_8).trim().ifEmpty { "exit code $exitValue" }
-            throw GradleException("Keychest could not generate the secrets for the '${buildType.get()}' build type.\n$message")
+            throw GradleException("Keychest could not generate the secrets for the '${variantName.get()}' variant.\n$message")
         }
     }
 }

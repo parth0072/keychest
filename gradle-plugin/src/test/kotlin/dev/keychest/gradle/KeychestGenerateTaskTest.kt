@@ -31,12 +31,19 @@ class KeychestGenerateTaskTest {
         return script.absolutePath
     }
 
-    private fun task(executable: String, configFile: File = config): KeychestGenerateTask {
+    private fun task(
+        executable: String,
+        configFile: File = config,
+        flavors: List<String>? = null,
+        variantName: String? = null,
+    ): KeychestGenerateTask {
         val project = ProjectBuilder.builder().withProjectDir(dir).build()
         return project.tasks.register("keychestGenerateDebug", KeychestGenerateTask::class.java) {
             it.executable.set(executable)
             it.configFile.set(configFile)
             it.buildType.set("debug")
+            flavors?.let(it.flavors::set)
+            variantName?.let(it.variantName::set)
             it.outputDir.set(out)
         }.get()
     }
@@ -55,6 +62,32 @@ class KeychestGenerateTaskTest {
             ),
             args.readLines(),
         )
+    }
+
+    @Test
+    fun `passes the flavors of the variant, in order, before the output folder`() {
+        val args = File(dir, "args.txt")
+        val exe = fakeKeychest("printf '%s\\n' \"\$@\" > '${args.absolutePath}'")
+
+        task(exe, flavors = listOf("acme", "free")).generate()
+
+        assertEquals(
+            listOf(
+                "generate", "--config", config.absolutePath, "--platforms", "kotlin", "--sources-only",
+                "--build-type", "debug", "--flavors", "acme,free", "--output", out.absolutePath,
+            ),
+            args.readLines(),
+        )
+    }
+
+    @Test
+    fun `an empty list of flavors passes none`() {
+        val args = File(dir, "args.txt")
+        val exe = fakeKeychest("printf '%s\\n' \"\$@\" > '${args.absolutePath}'")
+
+        task(exe, flavors = emptyList()).generate()
+
+        assertFalse("--flavors" in args.readLines(), args.readText())
     }
 
     @Test
@@ -83,9 +116,21 @@ class KeychestGenerateTaskTest {
 
         val message = assertFailsWith<GradleException> { task(exe).generate() }.message.orEmpty()
 
-        assertTrue("'debug' build type" in message, message)
+        assertTrue("'debug' variant" in message, message)
         assertTrue("Missing 1 secret(s) in the Keychain backend: apiKeyDebug" in message, message)
         assertFalse("printed-on-stdout" in message, message)
+    }
+
+    @Test
+    fun `a failure names the variant, not just its build type`() {
+        val exe = fakeKeychest("echo 'error: no environment' >&2\nexit 1")
+
+        val message = assertFailsWith<GradleException> {
+            task(exe, flavors = listOf("acme"), variantName = "acmeDebug").generate()
+        }.message.orEmpty()
+
+        assertTrue("'acmeDebug' variant" in message, message)
+        assertFalse("'debug'" in message, message)
     }
 
     @Test
